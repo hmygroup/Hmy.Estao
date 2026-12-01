@@ -13,6 +13,7 @@ public static class CliExecutable
         var paths = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Concat([
             Path.Combine(home, ".local", "bin"), Path.Combine(home, ".bun", "bin"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"),
+            Path.Combine(local, "agy", "bin"),
             Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "GitHub CLI")]);
         foreach (var raw in paths)
         {

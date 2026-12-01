@@ -11,6 +11,7 @@ internal static class ProviderLinks
         "copilot" => "https://github.com/settings/billing",
         "opencode" => "https://opencode.ai/",
         "zai" => "https://z.ai/manage-apikey/subscription",
+        "antigravity" => "https://antigravity.google/",
         _ => throw new ArgumentException("Unknown provider.")
     });
 
@@ -18,6 +19,7 @@ internal static class ProviderLinks
     {
         "claude" => "https://status.anthropic.com/",
         "copilot" => "https://www.githubstatus.com/",
+        "antigravity" => "https://www.google.com/appsstatus/dashboard/products/npdyhgECDJ6tB66MxXyo/history",
         "codex" or "opencode" or "zai" => "https://status.openai.com/",
         _ => throw new ArgumentException("Unknown provider.")
     });

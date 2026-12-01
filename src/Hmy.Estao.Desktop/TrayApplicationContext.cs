@@ -491,6 +491,32 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     _statusMessage = new("signin.complete", ProviderCatalog.DisplayName(provider));
                     await RefreshAsync(provider);
                     break;
+                case "antigravity":
+                    _providerSignIn = new("antigravity", true, null, "Complete Antigravity OAuth sign-in in your browser.", MessageInfo: new("signin.browser"));
+                    using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_signInCancellation.Token))
+                    {
+                        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+                        var token = await AntigravityOAuthLoginService.SignInAsync(_openBrowser, timeout.Token);
+                        await _saveGate.WaitAsync(timeout.Token);
+                        try
+                        {
+                            var antigravityConfig = await _store.LoadAsync(timeout.Token);
+                            var antigravity = antigravityConfig.Providers.First(p => p.Id == "antigravity");
+                            antigravity.Source = "oauth";
+                            antigravity.CliAutoSignInDisabled = false;
+                            antigravity.ApiKey = null;
+                            antigravity.TokenAccounts = null;
+                            await new SecureOAuthTokenStore().SaveAsync("antigravity", token, timeout.Token);
+                            await _store.SaveAsync(antigravityConfig, timeout.Token);
+                            _config = antigravityConfig;
+                            _providerAuthentication["antigravity"] = new(true, "Signed in", new("connection.signed_in"));
+                        }
+                        finally { _saveGate.Release(); }
+                    }
+                    _status = "Antigravity sign-in complete.";
+                    _statusMessage = new("signin.complete", "Antigravity");
+                    await RefreshAsync("antigravity");
+                    break;
                 default: throw new ArgumentException("This provider does not support sign-in.").WithUserMessage("signin.unsupported");
             }
         }
@@ -653,7 +679,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 if (providerId == "claude") _factory.ClearClaudeRetry();
                 ProviderAuthenticationService.ClearConfiguredCredentials(provider);
                 provider.CliAutoSignInDisabled = true;
-                if (providerId is "codex" or "claude") provider.Source = "oauth";
+                if (providerId is "codex" or "claude" or "antigravity") provider.Source = "oauth";
                 await _store.SaveAsync(config, _lifetime.Token);
                 _config = config;
             }

@@ -95,10 +95,11 @@ public sealed class ProviderAuthenticationTests
     [Fact]
     public void SignInMethodsAreValidatedForTheSelectedProvider()
     {
-        foreach (var (provider, source) in new[] { ("codex", "oauth"), ("claude", "web"), ("copilot", "api"), ("opencode", "web"), ("zai", "api") })
+        foreach (var (provider, source) in new[] { ("codex", "oauth"), ("claude", "web"), ("copilot", "api"), ("opencode", "web"), ("zai", "api"), ("antigravity", "oauth"), ("antigravity", "cli") })
             ProviderAuthenticationService.ValidateSource(provider, source);
         Assert.Throws<ArgumentException>(() => ProviderAuthenticationService.ValidateSource("codex", "api"));
         Assert.Throws<ArgumentException>(() => ProviderAuthenticationService.ValidateSource("zai", "oauth"));
+        Assert.Throws<ArgumentException>(() => ProviderAuthenticationService.ValidateSource("antigravity", "web"));
         Assert.Throws<ArgumentException>(() => ProviderAuthenticationService.ValidateSource("unknown", "auto"));
     }
 
@@ -122,13 +123,15 @@ public sealed class ProviderAuthenticationTests
     [InlineData("copilot")]
     [InlineData("opencode")]
     [InlineData("zai")]
+    [InlineData("antigravity")]
     public async Task MissingCredentialsAreSignedOutEvenWhenDisabled(string providerId)
     {
         using var client = new HttpClient(new Handler(_ => throw new Exception("No HTTP request should be made")));
         var cookies = new Cookies();
         var oauth = new OAuth();
         var factory = new UsageProviderFactory(client, cookies, oauth);
-        var service = new ProviderAuthenticationService(cookies, oauth, factory, Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        var missingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var service = new ProviderAuthenticationService(cookies, oauth, factory, missingPath, missingPath);
         var config = new ProviderConfig { Id = providerId, Enabled = false, CodexProfileHomePaths = [Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))] };
         Assert.False((await service.CheckAsync(config, CancellationToken.None)).SignedIn);
     }

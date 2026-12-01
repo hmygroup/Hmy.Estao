@@ -143,6 +143,7 @@ public sealed class UsageChartTests
     [InlineData("copilot", "github.com", "www.githubstatus.com")]
     [InlineData("opencode", "opencode.ai", "status.openai.com")]
     [InlineData("zai", "z.ai", "status.openai.com")]
+    [InlineData("antigravity", "antigravity.google", "www.google.com")]
     public void ProviderLinksMatchAppAndOnlyAllowKnownProviders(string provider, string dashboard, string status)
     {
         Assert.Equal(dashboard, ProviderLinks.Dashboard(provider).Host);

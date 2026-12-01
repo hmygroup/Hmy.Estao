@@ -212,6 +212,7 @@ function ProviderCard({ provider: p, update, signIn, signOut, signInState, signI
       {activeSignIn ? null : signedIn ? <div className="provider-auth-row provider-signed-in"><div><p>{t("provider.signed_in", p.name)}</p>
         {p.id === "codex" && p.source === "cli" && <p className="footnote">{t("provider.codex_signout")}</p>}
         {p.id === "claude" && p.source !== "web" && <p className="footnote">{t("provider.claude_signout")}</p>}
+        {p.id === "antigravity" && <p className="footnote">{t("provider.antigravity_signout")}</p>}
         </div>
         <button type="button" className="secondary" disabled={pending} onClick={signOut}>{t("signout")}</button>
       </div> : checking ? <p role="status">{t("connection.checking")}</p> : <>
@@ -219,6 +220,7 @@ function ProviderCard({ provider: p, update, signIn, signOut, signInState, signI
       <div className="provider-auth-row">
       <div className="fields-grid">
         {p.id === "claude" && authentication?.signedIn === false && <p className="provider-auth-hint">{t("provider.claude_signed_out")}</p>}
+        {p.id === "antigravity" && authentication?.signedIn === false && <p className="provider-auth-hint">{t("provider.antigravity_signed_out")}</p>}
         {p.id === "copilot" && <Field label={t("signin.method")}><select value={p.source === "api" ? "api" : "oauth"} onChange={e => update({ source: e.target.value })}>
           <option value="oauth">{t("signin.github")}</option><option value="api">{t("signin.token")}</option></select></Field>}
         {p.id === "codex" && <Field label={t("signin.profiles")}><input value={p.codexProfileHomePaths?.join("; ") || ""}

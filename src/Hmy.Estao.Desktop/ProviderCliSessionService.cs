@@ -13,7 +13,9 @@ internal sealed class ProviderCliSessionService(UsageProviderFactory factory,
     Func<string, string?>? locate = null,
     Func<string, IReadOnlyList<string>, CancellationToken, Task<string?>>? read = null,
     Func<CancellationToken, Task<OAuthToken?>>? claudeCredentials = null,
-    Func<ProviderConfig, CancellationToken, Task<CodexAccountStatus>>? codexStatus = null)
+    Func<ProviderConfig, CancellationToken, Task<CodexAccountStatus>>? codexStatus = null,
+    Func<CancellationToken, Task<OAuthToken?>>? antigravityCredentials = null,
+    Func<string, CancellationToken, Task<AntigravityCliUsageResult>>? antigravityCliUsage = null)
 {
     public async Task<ProviderCliSession?> TryReadAsync(ProviderConfig provider, CancellationToken ct)
     {
@@ -49,6 +51,15 @@ internal sealed class ProviderCliSessionService(UsageProviderFactory factory,
                     var configured = new ProviderConfig { Id = "copilot", Source = "api", ApiKey = githubToken };
                     var snapshot = await factory.Create("copilot").FetchAsync(new(configured, null, ProviderSource.Api, ct));
                     return snapshot.Error is null ? new("oauth", new(githubToken, snapshot.Account)) : null;
+                case "antigravity":
+                    if (await (antigravityCredentials ?? (c => AntigravityCliCredentials.ReadAsync(c)))(ct) is not null)
+                        return new("auto");
+                    var agy = (locate ?? CliExecutable.Find)("agy");
+                    if (agy is null) return null;
+                    var usageResult = await (antigravityCliUsage ?? ((exe, token) => AntigravityProvider.RunCliUsageAsync(token, exe)))(agy, ct);
+                    return usageResult.Kind == AntigravityCliUsageKind.Success
+                        && AntigravityProvider.ParseCliUsageReport(usageResult.Output ?? string.Empty).Error is null
+                        ? new("cli") : null;
                 default:
                     // No compatible CLI usage session for OpenCode web/Z.ai API.
                     return null;

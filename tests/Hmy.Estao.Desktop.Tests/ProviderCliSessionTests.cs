@@ -171,6 +171,25 @@ public sealed class ProviderCliSessionTests
     }
 
     [Fact]
+    public async Task AntigravityAdoptsCliFileTokenOrCliUsageReportAndRespectsSignOut()
+    {
+        var fileService = new ProviderCliSessionService(new UsageProviderFactory(),
+            antigravityCredentials: _ => Task.FromResult<OAuthToken?>(new("file-access", "dev@example.com")));
+        var fromFile = await fileService.TryReadAsync(new ProviderConfig { Id = "antigravity" }, CancellationToken.None);
+        Assert.Equal("auto", fromFile?.Source);
+
+        var cliReport = """{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"display_name":"Gemini","buckets":[{"bucket_id":"gemini-5h","display_name":"5-hour","remaining_fraction":0.8}]}]}}}""";
+        var cliService = new ProviderCliSessionService(new UsageProviderFactory(),
+            locate: name => name == "agy" ? "fixture-agy.exe" : null,
+            antigravityCredentials: _ => Task.FromResult<OAuthToken?>(null),
+            antigravityCliUsage: (_, _) => Task.FromResult(new AntigravityCliUsageResult(AntigravityCliUsageKind.Success, cliReport)));
+        var fromCli = await cliService.TryReadAsync(new ProviderConfig { Id = "antigravity" }, CancellationToken.None);
+        Assert.Equal("cli", fromCli?.Source);
+
+        Assert.Null(await cliService.TryReadAsync(new ProviderConfig { Id = "antigravity", CliAutoSignInDisabled = true }, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task CancellationDoesNotTurnIntoAnOAuthFallback()
     {
         using var cancellation = new CancellationTokenSource();

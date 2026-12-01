@@ -9,15 +9,28 @@ public sealed class UsageProviderFactory
     private readonly IOAuthTokenStore _oauthStore;
     private readonly ClaudeUsageRetryGate _claudeRetry;
     private readonly Func<CancellationToken, Task<OAuthToken?>>? _claudeCliCredentials;
+    private readonly Func<CancellationToken, Task<OAuthToken?>>? _antigravityCliCredentials;
+    private readonly Func<CancellationToken, Task<AntigravityCliUsageResult>>? _antigravityCliUsage;
 
     public UsageProviderFactory(HttpClient? httpClient = null, ICookieSecretStore? cookieStore = null, IOAuthTokenStore? oauthStore = null,
-        TimeProvider? timeProvider = null, Func<CancellationToken, Task<OAuthToken?>>? claudeCliCredentials = null)
+        TimeProvider? timeProvider = null, Func<CancellationToken, Task<OAuthToken?>>? claudeCliCredentials = null,
+        Func<CancellationToken, Task<OAuthToken?>>? antigravityCliCredentials = null)
+        : this(httpClient, cookieStore, oauthStore, timeProvider, claudeCliCredentials, antigravityCliCredentials, null)
+    {
+    }
+
+    internal UsageProviderFactory(HttpClient? httpClient, ICookieSecretStore? cookieStore, IOAuthTokenStore? oauthStore,
+        TimeProvider? timeProvider, Func<CancellationToken, Task<OAuthToken?>>? claudeCliCredentials,
+        Func<CancellationToken, Task<OAuthToken?>>? antigravityCliCredentials,
+        Func<CancellationToken, Task<AntigravityCliUsageResult>>? antigravityCliUsage)
     {
         _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         _cookieStore = cookieStore ?? new SecureCookieStore();
         _oauthStore = oauthStore ?? new SecureOAuthTokenStore();
         _claudeRetry = new(timeProvider ?? TimeProvider.System);
         _claudeCliCredentials = claudeCliCredentials;
+        _antigravityCliCredentials = antigravityCliCredentials;
+        _antigravityCliUsage = antigravityCliUsage;
     }
 
     public DateTimeOffset? ClaudeRetryAt => _claudeRetry.RetryAt;
@@ -35,6 +48,7 @@ public sealed class UsageProviderFactory
             "copilot" => new CopilotProvider(_httpClient, _oauthStore),
             "opencode" => new OpenCodeProvider(_httpClient, _cookieStore),
             "zai" => new ZaiProvider(_httpClient),
+            "antigravity" => new AntigravityProvider(_httpClient, _oauthStore, _antigravityCliCredentials, _antigravityCliUsage),
             var unknown => throw new NotSupportedException($"Provider '{unknown}' is not supported by Estao MVP.")
         };
     }

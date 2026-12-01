@@ -6,7 +6,7 @@ using Hmy.Estao.Core.Security;
 namespace Hmy.Estao.Desktop;
 
 internal sealed class ProviderAuthenticationService(ICookieSecretStore cookies, IOAuthTokenStore oauth, UsageProviderFactory factory,
-    string? claudeCredentialPath = null)
+    string? claudeCredentialPath = null, string? antigravityCredentialPath = null)
 {
     internal static string ClaudeCredentialPath => ClaudeCliCredentials.PathName;
 
@@ -19,6 +19,7 @@ internal sealed class ProviderAuthenticationService(ICookieSecretStore cookies, 
             "copilot" => source is "oauth" or "api",
             "opencode" => source == "web",
             "zai" => source == "api",
+            "antigravity" => source is "auto" or "cli" or "oauth",
             _ => false
         };
         if (!supported) throw new ArgumentException("Choose a supported sign-in method for this provider.").WithUserMessage("signin.method_invalid");
@@ -42,6 +43,8 @@ internal sealed class ProviderAuthenticationService(ICookieSecretStore cookies, 
                 : new(false, "Not signed in", new("connection.signed_out"));
         }
         if (config.Id == "claude" && config.Source != "web" && await oauth.ReadAsync("claude", ct) is not null)
+            return new(true, "Signed in", new("connection.signed_in"));
+        if (config.Id == "antigravity" && config.Source != "cli" && await oauth.ReadAsync("antigravity", ct) is not null)
             return new(true, "Signed in", new("connection.signed_in"));
         if (!await HasCredentialsAsync(config, ct)) return new(false, "Not signed in", new("connection.signed_out"));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -82,6 +85,14 @@ internal sealed class ProviderAuthenticationService(ICookieSecretStore cookies, 
         if (config.Id == "claude" && !config.CliAutoSignInDisabled)
             return await ClaudeCliCredentials.ReadAsync(ct, claudeCredentialPath,
                 claudeCredentialPath is null ? null : () => true) is not null;
+        if (config.Id == "antigravity")
+        {
+            if (await oauth.ReadAsync("antigravity", ct) is not null) return true;
+            if (config.Source == "oauth" || config.CliAutoSignInDisabled) return false;
+            if (config.Source == "cli") return true;
+            return await AntigravityCliCredentials.ReadAsync(ct, antigravityCredentialPath,
+                antigravityCredentialPath is null ? null : () => true) is not null;
+        }
         return false;
     }
 

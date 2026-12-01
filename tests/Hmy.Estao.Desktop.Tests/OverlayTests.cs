@@ -21,6 +21,7 @@ public sealed class OverlayTests
     [InlineData("copilot")]
     [InlineData("opencode")]
     [InlineData("zai")]
+    [InlineData("antigravity")]
     public void LogoOnlyProviderIdentityHasAnEmbeddedLogo(string provider)
     {
         using var logo = typeof(ProviderOverlay).Assembly.GetManifestResourceStream($"Hmy.Estao.ProviderIcons.{provider}.svg");
