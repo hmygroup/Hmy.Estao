@@ -828,7 +828,7 @@ internal sealed class HarnessHubSession : IDisposable
             ? exception.Message : "The operation failed. Check network access and local profile permissions.";
         return _token is not null ? message.Replace(_token, "[redacted]", StringComparison.Ordinal) : message;
     }
-    private static string Name(string id) => id switch { "codex" => "OpenAI Codex", "claude" => "Claude Code", "copilot" => "GitHub Copilot CLI", _ => "OpenCode" };
+    private static string Name(string id) => HarnessAdapter.DisplayNameOf(id);
     private static void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     private sealed class InlineProgress(Action<string> report, Action<UserMessage> message) : IUserMessageProgress
     {

@@ -269,7 +269,7 @@
   "hub.install_skill": "Installer la skill",
   "hub.installed_in": "Installé dans : {0}",
   "hub.install_conflicts": "Conflits locaux préservés : {0}. Certains fichiers n’ont pas été installés.",
-  "hub.review_skill_hint": "Codex, Copilot CLI et OpenCode partagent ~/.agents/skills, même si un seul est sélectionné. Claude Code utilise son propre dossier. Les conflits locaux sont préservés ; aucun script n’est exécuté.",
+  "hub.review_skill_hint": "Codex, Copilot CLI et OpenCode partagent ~/.agents/skills, même si un seul est sélectionné. Claude Code et Google Antigravity utilisent leurs propres dossiers. Les conflits locaux sont préservés ; aucun script n’est exécuté.",
   "hub.not_approved": "Cet élément du catalogue n’est pas disponible à l’installation.",
   "hub.not_installable": "Cette compétence du dépôt ne peut pas être installée depuis le catalogue.",
   "hub.export_item": "Exporter…",

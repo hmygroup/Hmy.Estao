@@ -42,13 +42,13 @@ try {
     $buttons = $window.FindAll([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button))
     $names = @($buttons | ForEach-Object { $_.Current.Name })
-    foreach ($harness in @('OpenAI Codex', 'Claude Code', 'GitHub Copilot CLI', 'OpenCode')) {
+    foreach ($harness in @('OpenAI Codex', 'Claude Code', 'GitHub Copilot CLI', 'OpenCode', 'Google Antigravity')) {
         if ("Instalar $harness" -notin $names) { throw "Missing action: $harness" }
     }
     if ($names -match 'Publish|Catalog|My Setup') { throw 'Obsolete UI remains active.' }
     $details = $buttons | Where-Object { $_.Current.Name -eq 'Ver detalles' } | Select-Object -First 1
     $details.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    foreach ($size in @(@(940,780), @(800,680))) {
+    foreach ($size in @(@(940,870), @(800,760))) {
         [HarnessSmokeWindow]::MoveWindow($process.MainWindowHandle, 60, 60, $size[0], $size[1], $true) | Out-Null
         $rect = [HarnessSmokeWindow+Rect]::new()
         [HarnessSmokeWindow]::GetWindowRect($process.MainWindowHandle, [ref]$rect) | Out-Null

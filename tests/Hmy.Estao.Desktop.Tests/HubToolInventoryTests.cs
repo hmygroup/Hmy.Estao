@@ -65,6 +65,17 @@ public sealed class HubToolInventoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AntigravityReadsItsDedicatedMcpFile()
+    {
+        var antigravity = Adapter("antigravity");
+        Directory.CreateDirectory(antigravity.Profile);
+        await File.WriteAllTextAsync(antigravity.McpPath, """{"mcpServers":{"database":{"command":"db"},"off":{"serverUrl":"https://example.test","disabled":true}}}""");
+        Assert.Equal(["database", "off"], (await antigravity.ReadMcpServerNamesAsync()).Order());
+        var result = await HubToolInventory.ScanAsync(["antigravity"], Adapter, [Item("database", "mcp")]);
+        Assert.Equal("antigravity", Assert.Single(result.Single(item => item.Id == "database").Occurrences).ToolId);
+    }
+
+    [Fact]
     public async Task MalformedConfigurationIsUnknownRatherThanMissing()
     {
         var adapter = Adapter("opencode");

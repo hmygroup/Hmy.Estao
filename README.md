@@ -11,7 +11,7 @@ Estao is a Windows tray-first .NET 10 port of CodexBar's provider-usage concept 
 - Explicit config import only; Estao does not silently copy CodexBar config files.
 - Initial providers: Codex, Claude, GitHub Copilot, OpenCode, Z.ai.
 - CLI: `estao usage` and `estao config` commands.
-- GitHub-backed personal configuration installer for Codex, Claude Code, GitHub Copilot CLI, and OpenCode.
+- GitHub-backed personal configuration installer for Codex, Claude Code, GitHub Copilot CLI, OpenCode, and Google Antigravity.
 - Cookie-based providers use saved manual cookies; cookies are stored locally with Windows DPAPI protection instead of reading Chrome/Edge browser databases.
 - Background target: hidden tray idle under 75 MB private memory, 0% sustained CPU, and adaptive 2-30 minute refreshes.
 

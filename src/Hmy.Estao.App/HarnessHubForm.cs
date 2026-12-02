@@ -36,13 +36,13 @@ public sealed class HarnessHubForm : ZarpaModernForm
         Text = "Harness Hub";
         ContextText = "Configuraciones de desarrollo";
         TitleIconKey = "ic_fluent_apps_list_detail_24_regular";
-        MinimumSize = new Size(780, 650);
-        Size = new Size(940, 780);
+        MinimumSize = new Size(780, 740);
+        Size = new Size(940, 870);
         StartPosition = FormStartPosition.CenterScreen;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(24) };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 306));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 396));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = new ZarpaSectionHeader { TitleText = "Instala tu configuración de desarrollo", DescriptionText = "Skills compartidas de HMY · ámbito personal · sin ejecutar scripts", Dock = DockStyle.Fill };
@@ -51,11 +51,11 @@ public sealed class HarnessHubForm : ZarpaModernForm
         connectionBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         connectionBar.Controls.Add(_connect, 0, 0);
         connectionBar.Controls.Add(_connection, 1, 0);
-        var cards = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
+        // Two columns; one row per pair of tools.
+        var cards = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = (HarnessAdapter.Ids.Length + 1) / 2 };
         cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        cards.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        cards.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        for (var row = 0; row < cards.RowCount; row++) cards.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / cards.RowCount));
         foreach (var id in HarnessAdapter.Ids) cards.Controls.Add(BuildCard(id));
         var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
         footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -88,7 +88,7 @@ public sealed class HarnessHubForm : ZarpaModernForm
 
     private Control BuildCard(string id)
     {
-        var names = new Dictionary<string, string> { ["codex"] = "OpenAI Codex", ["claude"] = "Claude Code", ["copilot"] = "GitHub Copilot CLI", ["opencode"] = "OpenCode" };
+        var names = new Dictionary<string, string> { ["codex"] = "OpenAI Codex", ["claude"] = "Claude Code", ["copilot"] = "GitHub Copilot CLI", ["opencode"] = "OpenCode", ["antigravity"] = "Google Antigravity" };
         var card = new HarnessInstallCard(id, names[id]) { Dock = DockStyle.Fill, Margin = new Padding(6) };
         card.Action.Click += async (_, _) => await InstallAsync(id);
         _cards[id] = (card.Status, card.Action);

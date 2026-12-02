@@ -138,7 +138,7 @@ public sealed class UsageChartTests
     }
 
     [Theory]
-    [InlineData("codex", "platform.openai.com", "status.openai.com")]
+    [InlineData("codex", "chatgpt.com", "status.openai.com")]
     [InlineData("claude", "claude.ai", "status.anthropic.com")]
     [InlineData("copilot", "github.com", "www.githubstatus.com")]
     [InlineData("opencode", "opencode.ai", "status.openai.com")]
@@ -147,6 +147,8 @@ public sealed class UsageChartTests
     public void ProviderLinksMatchAppAndOnlyAllowKnownProviders(string provider, string dashboard, string status)
     {
         Assert.Equal(dashboard, ProviderLinks.Dashboard(provider).Host);
+        if (provider == "codex")
+            Assert.Equal("/settings/usage", ProviderLinks.Dashboard(provider).AbsolutePath);
         Assert.Equal(status, ProviderLinks.Status(provider).Host);
         Assert.Equal("https", ProviderLinks.Dashboard(provider).Scheme);
         Assert.Throws<ArgumentException>(() => ProviderLinks.Dashboard("https://untrusted.invalid"));

@@ -84,10 +84,15 @@ internal static partial class HarnessMcpConfiguration
         foreach (var pair in servers)
         {
             if (pair.Value is not JsonObject source) continue;
+            // Antigravity has no "type" key and names its remote endpoint serverUrl (url is also accepted).
+            var antigravity = harnessId == "antigravity";
+            var url = antigravity ? Text(source, "serverUrl") ?? Text(source, "url") : Text(source, "url");
             var server = new PortableMcpServer
             {
-                Type = Text(source, "type") ?? (source["url"] is null ? "stdio" : "http"),
-                Url = Text(source, "url"),
+                Type = antigravity
+                    ? url is null ? "stdio" : "http"
+                    : Text(source, "type") ?? (source["url"] is null ? "stdio" : "http"),
+                Url = url,
                 Enabled = Bool(source, "enabled") ?? !(Bool(source, "disabled") ?? false)
             };
             if (source["command"] is JsonArray commandArray)

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Hmy.Estao.Core.Harnesses;
 using Hmy.Estao.Core.Harnesses.Installer;
 
 namespace Hmy.Estao.Tests;
@@ -34,6 +35,7 @@ public sealed class HarnessInstallerTests : IDisposable
     [InlineData("claude", ".claude")]
     [InlineData("copilot", ".agents")]
     [InlineData("opencode", ".agents")]
+    [InlineData("antigravity", ".gemini")]
     public void resolves_native_personal_skill_locations(string id, string folder)
     {
         var adapter = Adapter(id);
@@ -151,6 +153,59 @@ public sealed class HarnessInstallerTests : IDisposable
         Assert.Equal("concurrent edit", await System.IO.File.ReadAllTextAsync(skill.RelativePath));
         plan = await service.PlanAsync(adapter, Snapshot(skill, FileFor(adapter, "other source")), replaceSkills: true);
         Assert.Equal(InstallAction.Conflict, Assert.Single(plan.Files).Action);
+    }
+
+    [Fact]
+    public void antigravity_uses_its_own_config_folder_and_only_observes_cli_skill_folders()
+    {
+        var home = Path.Combine(_root, "home");
+        var adapter = Adapter("antigravity");
+        Assert.Equal("Google Antigravity", adapter.DisplayName);
+        Assert.Equal(Path.Combine(home, ".gemini", "config"), adapter.Profile);
+        Assert.Equal(Path.Combine(home, ".gemini", "config", "mcp_config.json"), adapter.McpPath);
+        Assert.Equal(Path.Combine(home, ".gemini", "config", "skills"), adapter.SkillsRoot);
+        Assert.Equal(Path.Combine(home, ".gemini", "config", "agents"), adapter.AgentsRoot);
+        Assert.Equal([Path.Combine(home, ".gemini", "skills"), Path.Combine(home, ".gemini", "antigravity-cli", "skills")], adapter.CompatibleSkillsRoots);
+        foreach (var root in adapter.CompatibleSkillsRoots)
+        {
+            var skill = Path.Combine(root, "sample", "SKILL.md");
+            Assert.True(adapter.IsObservedDestination(skill));
+            Assert.False(adapter.IsAllowedDestination(skill));
+            Assert.False(adapter.IsHistoricalManagedDestination(skill));
+        }
+        Assert.False(adapter.IsObservedDestination(Path.Combine(home, ".agents", "skills", "sample", "SKILL.md")));
+    }
+
+    [Theory]
+    [InlineData("agent")]
+    [InlineData("command")]
+    [InlineData("mcp")]
+    public void antigravity_rejects_unverified_artifact_categories(string category) =>
+        Assert.Throws<InvalidDataException>(() => Adapter("antigravity").CheckCapabilities(new() { Id = "x", Category = category }));
+
+    [Fact]
+    public async Task antigravity_mcp_reader_accepts_serverUrl_and_maps_disabled_to_a_disabled_server()
+    {
+        var antigravity = Adapter("antigravity");
+        Directory.CreateDirectory(antigravity.Profile);
+        await System.IO.File.WriteAllTextAsync(antigravity.McpPath, """
+            {"mcpServers":{"remote":{"serverUrl":"https://example.test/mcp","disabled":true,"enabledTools":["t"],"headers":{"H":"v"}},
+                           "alt":{"url":"https://example.test/alt"},"local":{"command":"tool","timeoutSeconds":5}}}
+            """);
+        var servers = (await HarnessMcpConfiguration.ReadAsync("antigravity", antigravity.McpPath))!.Configuration.Servers;
+        Assert.Equal(("http", "https://example.test/mcp", false), (servers["remote"].Type, servers["remote"].Url, servers["remote"].Enabled));
+        Assert.Equal(["t"], servers["remote"].Tools);
+        Assert.Equal("https://example.test/alt", servers["alt"].Url);
+        Assert.Equal(("stdio", "tool", true), (servers["local"].Type, servers["local"].Command, servers["local"].Enabled));
+        Assert.Equal(["alt", "local", "remote"], (await antigravity.ReadMcpServerNamesAsync()).Order());
+    }
+
+    [Fact]
+    public void ids_have_distinct_display_names_and_unknown_ids_are_rejected()
+    {
+        Assert.Equal(HarnessAdapter.Ids.Length, HarnessAdapter.Ids.Select(HarnessAdapter.DisplayNameOf).Distinct().Count());
+        Assert.Equal(HarnessAdapter.Ids.Select(HarnessAdapter.DisplayNameOf), HarnessAdapter.Ids.Select(id => Adapter(id).DisplayName));
+        Assert.Throws<ArgumentException>(() => HarnessAdapter.DisplayNameOf("other"));
     }
 
     [Fact]

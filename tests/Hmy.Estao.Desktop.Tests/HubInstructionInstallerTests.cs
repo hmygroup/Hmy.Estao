@@ -16,6 +16,8 @@ public sealed class HubInstructionInstallerTests : IDisposable
     [InlineData("claude", ".claude", "CLAUDE.md")]
     [InlineData("copilot", ".copilot", "copilot-instructions.md")]
     [InlineData("opencode", ".config/opencode", "AGENTS.md")]
+    // Antigravity's profile is ~/.gemini/config, but its instructions are the parent's GEMINI.md.
+    [InlineData("antigravity", ".gemini", "GEMINI.md")]
     public async Task InstallsInNativePersonalInstructionFilesAndStripsMetadata(string id, string profile, string filename)
     {
         var adapter = Adapter(id);

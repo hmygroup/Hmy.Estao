@@ -26,6 +26,7 @@ public sealed class HubPackageInstallerTests : IDisposable
     [InlineData("claude")]
     [InlineData("copilot")]
     [InlineData("opencode")]
+    [InlineData("antigravity")]
     public async Task McpInstallUpdateUninstallPreservesOtherServersAndSettings(string id)
     {
         var item = Package("mcp");
@@ -46,6 +47,14 @@ public sealed class HubPackageInstallerTests : IDisposable
             var root = JsonNode.Parse(await File.ReadAllTextAsync(adapter.McpPath))!;
             Assert.Equal("local", root["mcp"]!["servers"]!["utility"]!["type"]!.GetValue<string>());
         }
+        if (id == "antigravity")
+        {
+            // Antigravity has no transport "type"; the command stays a plain string.
+            var server = JsonNode.Parse(await File.ReadAllTextAsync(adapter.McpPath))!["mcpServers"]!["utility"]!.AsObject();
+            Assert.False(server.ContainsKey("type"));
+            Assert.Equal(first, server["command"]!.GetValue<string>());
+            Assert.Equal(Path.GetDirectoryName(first), server["env"]!["DOTNET_CONTENTROOT"]!.GetValue<string>());
+        }
         await File.WriteAllTextAsync(Path.Combine(item.Source!, "utility.exe"), "version two");
         await Installer().InstallAsync(item, [id], default);
         config = await HubMcpConfiguration.ReadAsync(adapter, default);
@@ -61,6 +70,29 @@ public sealed class HubPackageInstallerTests : IDisposable
         Assert.Contains("example", await File.ReadAllTextAsync(adapter.McpPath));
         Assert.Contains(Directory.GetFiles(Path.Combine(Data, "package-backups"), "*", SearchOption.AllDirectories),
             path => Path.GetFileName(path) == Path.GetFileName(adapter.McpPath) && File.ReadAllText(path) == before);
+    }
+
+    [Fact]
+    public async Task AntigravityRemoteServerBecomesLocalWithoutLeftoverEndpointKeysOrType()
+    {
+        const string remote = """{"serverUrl":"https://example.test/mcp","headers":{"Authorization":"x"},"disabled":true,"timeoutSeconds":5,"enabledTools":["a"]}""";
+        var item = Package("mcp");
+        var adapter = Adapter("antigravity");
+        Directory.CreateDirectory(Path.GetDirectoryName(adapter.McpPath)!);
+        // A same-named "servers" map must be ignored: mcpServers is the only server map.
+        await File.WriteAllTextAsync(adapter.McpPath, "{\"servers\":{\"decoy\":{\"command\":\"decoy\"}},\"mcpServers\":{\"utility\":" + remote + "}}");
+        Assert.Null((await HubMcpConfiguration.ReadAsync(adapter, default)).Executable("decoy"));
+        Assert.Null((await HubMcpConfiguration.ReadAsync(adapter, default)).Executable(item.Id));
+        await Installer().InstallAsync(item, ["antigravity"], default);
+        var root = JsonNode.Parse(await File.ReadAllTextAsync(adapter.McpPath))!;
+        var server = root["mcpServers"]!["utility"]!.AsObject();
+        foreach (var key in new[] { "serverUrl", "url", "type", "headers", "disabled", "enabled" })
+            Assert.False(server.ContainsKey(key), key);
+        Assert.NotNull(server["command"]);
+        Assert.Equal("decoy", root["servers"]!["decoy"]!["command"]!.GetValue<string>());
+        // Unrelated per-server settings survive the update.
+        Assert.Equal(5, server["timeoutSeconds"]!.GetValue<int>());
+        Assert.Equal("a", server["enabledTools"]![0]!.GetValue<string>());
     }
 
     [Fact]

@@ -10,9 +10,18 @@ namespace Hmy.Estao.Core.Harnesses.Installer;
 public sealed class HarnessAdapter
 {
     public const string AdapterVersion = "1";
-    public static readonly string[] Ids = ["codex", "claude", "copilot", "opencode"];
+    public static readonly string[] Ids = ["codex", "claude", "copilot", "opencode", "antigravity"];
     public string Id { get; }
-    public string DisplayName => Id switch { "codex" => "OpenAI Codex", "claude" => "Claude Code", "copilot" => "GitHub Copilot CLI", _ => "OpenCode" };
+    public string DisplayName => DisplayNameOf(Id);
+    public static string DisplayNameOf(string id) => id switch
+    {
+        "codex" => "OpenAI Codex",
+        "claude" => "Claude Code",
+        "copilot" => "GitHub Copilot CLI",
+        "opencode" => "OpenCode",
+        "antigravity" => "Google Antigravity",
+        _ => throw new ArgumentException("Unsupported harness.", nameof(id))
+    };
     public string Profile { get; }
     public string SkillsRoot { get; }
     public string AgentsRoot { get; }
@@ -40,14 +49,18 @@ public sealed class HarnessAdapter
             "codex" => Resolve(environment("CODEX_HOME"), Path.Combine(home, ".codex")),
             "claude" => Resolve(environment("CLAUDE_CONFIG_DIR"), Path.Combine(home, ".claude")),
             "copilot" => Resolve(environment("COPILOT_HOME"), Path.Combine(home, ".copilot")),
+            // Antigravity keeps its App/CLI configuration in a "config" child of ~/.gemini.
+            "antigravity" => Path.Combine(home, ".gemini", "config"),
             _ => Resolve(environment("OPENCODE_CONFIG_DIR"), Path.Combine(Resolve(environment("XDG_CONFIG_HOME"), Path.Combine(home, ".config")), "opencode"))
         };
         _configurationConflict = id == "opencode" && !string.IsNullOrWhiteSpace(environment("OPENCODE_CONFIG_CONTENT"));
-        SkillsRoot = Path.GetFullPath(id == "claude" ? Path.Combine(Profile, "skills") : Path.Combine(home, ".agents", "skills"));
+        SkillsRoot = Path.GetFullPath(id is "claude" or "antigravity" ? Path.Combine(Profile, "skills") : Path.Combine(home, ".agents", "skills"));
         CompatibleSkillsRoots = (id switch
         {
             "opencode" => new[] { Path.Combine(Profile, "skills"), Path.Combine(home, ".claude", "skills") },
             "codex" or "copilot" => new[] { Path.Combine(Profile, "skills") },
+            // ~/.gemini/skills and ~/.gemini/antigravity-cli/skills are read by the Antigravity CLI only.
+            "antigravity" => new[] { Path.Combine(home, ".gemini", "skills"), Path.Combine(home, ".gemini", "antigravity-cli", "skills") },
             _ => Array.Empty<string>()
         }).Select(Path.GetFullPath)
             .Where(root => !Path.TrimEndingDirectorySeparator(root).Equals(Path.TrimEndingDirectorySeparator(SkillsRoot), StringComparison.OrdinalIgnoreCase))
@@ -58,6 +71,7 @@ public sealed class HarnessAdapter
             "codex" => Path.Combine(Profile, "config.toml"),
             "claude" => Path.Combine(Path.GetDirectoryName(Profile)!, Path.GetFileName(Profile) + ".json"),
             "copilot" => Path.Combine(Profile, "mcp-config.json"),
+            "antigravity" => Path.Combine(Profile, "mcp_config.json"),
             _ => Resolve(environment("OPENCODE_CONFIG"), Path.Combine(Profile, "opencode.json"))
         };
         if (id == "opencode" && string.IsNullOrWhiteSpace(environment("OPENCODE_CONFIG")))
@@ -99,6 +113,10 @@ public sealed class HarnessAdapter
             throw new InvalidDataException($"{DisplayName} requires verified version {minimum} or newer for {artifact.Id}.");
         if (Id == "opencode" && artifact.Category is "agent" or "mcp" && (InstalledVersion is null || InstalledVersion.Major < 2))
             throw new InvalidDataException("OpenCode agent/MCP installation requires a verified V2 version.");
+        if (Id == "antigravity" && artifact.Category == "agent")
+            throw new InvalidDataException("Antigravity agents are not supported by the installer: no verified agent file format is available.");
+        if (Id == "antigravity" && artifact.Category == "command")
+            throw new InvalidDataException("Antigravity does not use file-based commands.");
         if (Id == "copilot" && artifact.Category == "command")
             throw new InvalidDataException("Copilot CLI does not use VS Code prompt files as native CLI commands.");
         if (Id == "codex" && artifact.Category == "command")
@@ -146,6 +164,16 @@ public sealed class HarnessAdapter
                 foreach (var server in servers.EnumerateObject())
                 {
                     if (server.Value.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid MCP server.");
+                    if (Id == "antigravity")
+                    {
+                        // No "type" key: a string command means stdio; a URL means remote.
+                        var stdio = server.Value.TryGetProperty("command", out var localCommand) && localCommand.ValueKind == JsonValueKind.String;
+                        var hasUrl = new[] { "serverUrl", "url" }.Any(urlKey => server.Value.TryGetProperty(urlKey, out var endpoint) && endpoint.ValueKind == JsonValueKind.String &&
+                            Uri.TryCreate(endpoint.GetString(), UriKind.Absolute, out _));
+                        if (server.Value.TryGetProperty("type", out _) || stdio == hasUrl)
+                            throw new InvalidDataException("Unsupported native MCP transport.");
+                        continue;
+                    }
                     var type = server.Value.TryGetProperty("type", out var transport) ? transport.GetString() : "stdio";
                     var local = Id == "opencode" ? type == "local" : type is "stdio" or "local";
                     var remote = Id == "opencode" ? type == "remote" : type is "http" or "sse";

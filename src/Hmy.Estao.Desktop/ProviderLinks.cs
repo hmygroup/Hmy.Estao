@@ -6,7 +6,7 @@ internal static class ProviderLinks
     // URL supplied by web content is ever passed to the Windows shell.
     public static Uri Dashboard(string provider) => new(provider switch
     {
-        "codex" => "https://platform.openai.com/usage",
+        "codex" => "https://chatgpt.com/settings/usage",
         "claude" => "https://claude.ai/settings/usage",
         "copilot" => "https://github.com/settings/billing",
         "opencode" => "https://opencode.ai/",

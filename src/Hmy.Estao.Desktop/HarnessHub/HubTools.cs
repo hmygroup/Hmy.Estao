@@ -10,6 +10,7 @@ internal static class HubTools
         "claude" => "https://code.claude.com/docs/en/setup",
         "copilot" => "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli",
         "opencode" => "https://opencode.ai/",
+        "antigravity" => "https://antigravity.google/",
         _ => throw new ArgumentException("Unknown harness.")
     };
 
@@ -23,11 +24,26 @@ internal static class HubTools
             .Concat(new[] { Path.Combine(roaming, "npm"), Path.Combine(home, ".local", "bin"),
                 Path.Combine(home, ".bun", "bin"), Path.Combine(home, ".opencode", "bin"),
                 Path.Combine(local, "Microsoft", "WinGet", "Links"), Path.Combine(local, "Programs", id) });
+        if (id == "antigravity")
+            // The IDE installer drops Antigravity.exe in its program folder and a launcher in bin.
+            locations = locations.Concat(new[] { Path.Combine(local, "Programs", "Antigravity"),
+                Path.Combine(local, "Programs", "Antigravity", "bin") });
         return DetectIn(id, locations);
     }
 
-    internal static bool DetectIn(string id, IEnumerable<string> directories) => directories
-        .Where(path => !string.IsNullOrWhiteSpace(path))
-        .Select(path => path.Trim().Trim('"'))
-        .Any(path => new[] { ".exe", ".cmd", ".ps1", ".bat" }.Any(ext => File.Exists(Path.Combine(path, id + ext))));
+    // Command names (without extension) that prove a tool is installed.
+    internal static IReadOnlyList<string> Executables(string id) => id switch
+    {
+        "antigravity" => ["agy", "antigravity"],
+        _ => [id]
+    };
+
+    internal static bool DetectIn(string id, IEnumerable<string> directories)
+    {
+        var names = Executables(id);
+        return directories
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path.Trim().Trim('"'))
+            .Any(path => names.Any(name => new[] { ".exe", ".cmd", ".ps1", ".bat" }.Any(ext => File.Exists(Path.Combine(path, name + ext)))));
+    }
 }

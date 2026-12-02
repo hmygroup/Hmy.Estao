@@ -93,7 +93,7 @@ public sealed class HubSkillInventoryTests
         var file = Path.Combine(shared, "SKILL.md");
         File.WriteAllText(file, "---\nname: shared\ndescription: Shared skill\n---\n");
 
-        var skills = HubSkillInventory.Scan(["codex", "claude", "copilot", "opencode", "copilot"],
+        var skills = HubSkillInventory.Scan(["codex", "claude", "copilot", "opencode", "antigravity", "copilot"],
             id => new HarnessAdapter(id, fixture.Home, _ => null));
 
         var skill = Assert.Single(skills);
@@ -144,6 +144,37 @@ public sealed class HubSkillInventoryTests
         Assert.Null(skill.Issue);
         Assert.Equal(content, File.ReadAllText(file));
         Assert.False(Directory.Exists(Path.Combine(fixture.Home, ".agents", "skills")));
+    }
+
+    [Fact]
+    public void AntigravityScansItsOwnRootAndCliFoldersButNotTheSharedAgentsRoot()
+    {
+        using var fixture = new Fixture();
+        var antigravity = new HarnessAdapter("antigravity", fixture.Home, _ => null);
+        var codex = new HarnessAdapter("codex", fixture.Home, _ => null);
+        string Write(string root, string name)
+        {
+            var file = Path.Combine(root, name, "SKILL.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, $"---\nname: {name}\ndescription: Skill {name}\n---\n");
+            return file;
+        }
+        var own = Write(antigravity.SkillsRoot, "own");
+        var cliOnly = Write(antigravity.CompatibleSkillsRoots[1], "cli-only");
+        var sharedCli = Write(antigravity.CompatibleSkillsRoots[0], "shared-cli");
+        Write(codex.SkillsRoot, "agents-only");
+
+        var skills = HubSkillInventory.Scan(["antigravity", "codex"], id => new HarnessAdapter(id, fixture.Home, _ => null))
+            .ToDictionary(skill => skill.Name);
+
+        var ownOccurrence = Assert.Single(skills["own"].Occurrences);
+        Assert.Equal(("antigravity", own, false), (ownOccurrence.ToolId, ownOccurrence.Path, ownOccurrence.Shared));
+        var cliOccurrence = Assert.Single(skills["cli-only"].Occurrences);
+        Assert.Equal(("antigravity", cliOnly, true), (cliOccurrence.ToolId, cliOccurrence.Path, cliOccurrence.Shared));
+        var sharedOccurrence = Assert.Single(skills["shared-cli"].Occurrences);
+        Assert.Equal(("antigravity", sharedCli, true), (sharedOccurrence.ToolId, sharedOccurrence.Path, sharedOccurrence.Shared));
+        // Antigravity does not read ~/.agents/skills, so only Codex sees that skill.
+        Assert.Equal("codex", Assert.Single(skills["agents-only"].Occurrences).ToolId);
     }
 
     [Fact]

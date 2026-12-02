@@ -21,6 +21,7 @@ public sealed class HubSkillUninstallTests : IDisposable
     [InlineData("claude")]
     [InlineData("copilot")]
     [InlineData("opencode")]
+    [InlineData("antigravity")]
     public void SystemCachesAreFilteredButPersonalOverridesAreNot(string id)
     {
         var root = Adapter(id).SkillsRoot;
@@ -58,6 +59,23 @@ public sealed class HubSkillUninstallTests : IDisposable
         Assert.True(Directory.Exists(unrelated));
         Assert.Equal(2, Directory.GetFiles(Path.Combine(data, "uninstalled-skills"), "asset.txt", SearchOption.AllDirectories).Length);
         Assert.DoesNotContain(HubSkillInventory.Scan(HarnessAdapter.Ids, Adapter), item => item.Name == "sample");
+    }
+
+    [Fact]
+    public void UninstallRemovesAntigravityCopiesFromEveryObservedRootAndRejectsForeignPaths()
+    {
+        var antigravity = Adapter("antigravity");
+        var roots = new[] { antigravity.SkillsRoot }.Concat(antigravity.CompatibleSkillsRoots).ToArray();
+        var folders = roots.Select(root => WriteSkill(root, "sample")).ToArray();
+        var skill = Assert.Single(HubSkillInventory.Scan(["antigravity"], Adapter));
+        Assert.Equal(3, skill.Occurrences.Select(item => item.Path).Distinct().Count());
+        HubSkillUninstaller.Uninstall(skill, Adapter, Path.Combine(_home, "data"), default);
+        Assert.All(folders, folder => Assert.False(Directory.Exists(folder)));
+
+        // Antigravity never treats the shared ~/.agents/skills as one of its own folders.
+        var foreign = Path.Combine(WriteSkill(Adapter("codex").SkillsRoot, "foreign"), "SKILL.md");
+        Assert.Throws<InvalidDataException>(() => HubSkillSafety.ValidateUserSkill(antigravity, foreign));
+        HubSkillSafety.ValidateUserSkill(Adapter("codex"), foreign);
     }
 
     [Fact]

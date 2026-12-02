@@ -30,6 +30,16 @@ public sealed class HarnessHubTests
             File.WriteAllText(Path.Combine(dir, "claude.cmd"), "test fixture; never execute");
             Assert.True(HubTools.DetectIn("claude", [$"\"{dir}\""]));
             Assert.False(HubTools.DetectIn("copilot", [dir]));
+            // Antigravity is detected through its "agy" CLI or "antigravity" launcher.
+            Assert.False(HubTools.DetectIn("antigravity", [dir]));
+            foreach (var command in new[] { "agy.exe", "antigravity.cmd" })
+            {
+                var other = Path.Combine(dir, command.Split('.')[0]);
+                Directory.CreateDirectory(other);
+                File.WriteAllText(Path.Combine(other, command), "test fixture; never execute");
+                Assert.True(HubTools.DetectIn("antigravity", [other]));
+                Assert.False(HubTools.DetectIn("claude", [other]));
+            }
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

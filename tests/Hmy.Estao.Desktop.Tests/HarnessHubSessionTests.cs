@@ -532,8 +532,10 @@ public sealed class HarnessHubSessionTests
         session.Command(new("install-skill", SkillId: "sample")); await session.CurrentOperation;
 
         Assert.Null(session.State.Error);
-        Assert.Equal(4, session.State.Results.Count);
-        Assert.All(session.State.Results, result => Assert.Equal("installed", result.Outcome));
+        // Antigravity is not detected here, so it only appears as skipped.
+        Assert.Equal("antigravity", Assert.Single(session.State.Results, result => result.Outcome == "skipped").Id);
+        Assert.Equal(4, session.State.Results.Count(result => result.Outcome != "skipped"));
+        Assert.All(session.State.Results.Where(result => result.Outcome != "skipped"), result => Assert.Equal("installed", result.Outcome));
         Assert.Equal(2, session.State.Results.Sum(result => result.Created));
         foreach (var id in new[] { "copilot", "opencode" })
             Assert.Contains(session.State.Results, result => result.Id == id && result.Created == 0 && result.Unchanged == 1);
@@ -897,14 +899,15 @@ public sealed class HarnessHubSessionTests
         Assert.Equal(4, session.State.Results.Count);
         Assert.All(session.State.Results, result => Assert.Equal("installed", result.Outcome));
         Assert.DoesNotContain(fixture.Requests, path => path.EndsWith("/commits/main", StringComparison.Ordinal));
-        foreach (var id in HarnessAdapter.Ids)
+        string[] detectedIds = ["codex", "claude", "copilot", "opencode"];
+        foreach (var id in detectedIds)
         {
             var text = await File.ReadAllTextAsync(HubInstructionInstaller.Destination(fixture.Adapter(id)));
             Assert.Contains("Check out before editing.", text);
             Assert.DoesNotContain("description:", text);
         }
         var installed = Assert.Single(session.State.Skills!, item => item.Id == instruction.Id).Occurrences;
-        Assert.Equal(HarnessAdapter.Ids, installed.Select(copy => copy.ToolId));
+        Assert.Equal(detectedIds, installed.Select(copy => copy.ToolId));
         Assert.Equal(codexOverride, installed[0].Path);
         Assert.All(installed, copy => Assert.Equal(HubInstructionInstaller.Destination(fixture.Adapter(copy.ToolId)), copy.Path));
 
@@ -913,6 +916,36 @@ public sealed class HarnessHubSessionTests
         Assert.DoesNotContain(Assert.Single(session.State.Skills!, item => item.Id == instruction.Id).Occurrences, copy => copy.ToolId == "claude");
         Assert.Throws<ArgumentException>(() => session.Command(new("install-instruction", SkillId: "example-template")));
         Assert.Throws<ArgumentException>(() => session.Command(new("install-instruction", SkillId: "sample")));
+    }
+
+    [Fact]
+    public async Task AntigravityIsListedAndItsSkillsAndInstructionsLandInItsOwnLocations()
+    {
+        using var fixture = new Fixture { IncludeFileItems = true, IncludeOpenCode = true, IncludeAntigravity = true };
+        using var session = fixture.Session();
+        session.Command(new("check")); await session.CurrentOperation;
+        Assert.Null(session.State.Error);
+        Assert.Equal(HarnessAdapter.Ids, session.State.Tools.Select(tool => tool.Id));
+        Assert.Equal("Google Antigravity", session.State.Tools.Single(tool => tool.Id == "antigravity").Name);
+        Assert.All(session.State.Tools, tool => Assert.True(tool.Detected));
+
+        // Antigravity does not read ~/.agents/skills: it installs into its own folder.
+        session.Command(new("install-skill", "antigravity", SkillId: "sample")); await session.CurrentOperation;
+        Assert.Null(session.State.Error);
+        Assert.Equal("antigravity", Assert.Single(session.State.Results).Id);
+        var own = Path.Combine(fixture.Adapter("antigravity").SkillsRoot, "sample", "SKILL.md");
+        Assert.True(File.Exists(own));
+        Assert.False(File.Exists(Path.Combine(fixture.Directory, "home", ".agents", "skills", "sample", "SKILL.md")));
+        var copy = Assert.Single(Assert.Single(session.State.Skills!, skill => skill.Id == "sample").Occurrences);
+        Assert.Equal(("antigravity", own), (copy.ToolId, copy.Path));
+
+        session.Command(new("install-instruction", SkillId: "database-instructions")); await session.CurrentOperation;
+        Assert.Null(session.State.Error);
+        Assert.Equal(HarnessAdapter.Ids.Length, session.State.Results.Count);
+        Assert.All(session.State.Results, result => Assert.Equal("installed", result.Outcome));
+        var rules = Path.Combine(fixture.Directory, "home", ".gemini", "GEMINI.md");
+        Assert.Equal(rules, HubInstructionInstaller.Destination(fixture.Adapter("antigravity")));
+        Assert.Contains("estao-instruction:database-instructions:start", await File.ReadAllTextAsync(rules));
     }
 
     [Fact]
@@ -996,6 +1029,8 @@ public sealed class HarnessHubSessionTests
         public bool IncludeExtraSkills { get; set; }
         public bool IncludeExtraPayload { get; set; }
         public bool IncludeOpenCode { get; set; }
+        // Antigravity is only detected when a test opts in, so older scenarios keep their four tools.
+        public bool IncludeAntigravity { get; set; }
         public bool IncludeFileItems { get; set; }
         public bool IncludeMcp { get; set; }
         public string McpSource => Path.Combine(Directory, "packages", "utility");
@@ -1007,7 +1042,7 @@ public sealed class HarnessHubSessionTests
         public HarnessAdapter Adapter(string id) => new(id, Path.Combine(Directory, "home"), _ => null);
         public HarnessHubSession Session(string token = "fake-test-token", Func<CancellationToken, Task<IReadOnlyList<string>>>? candidates = null,
             Func<HubSkill, string?>? exportDestination = null, Func<CancellationToken, Task<string>>? bundledKeyReader = null, Func<string, bool>? detect = null) => new(Path.Combine(Directory, "config.json"),
-            new HttpClient(new Handler(this)), detect ?? (id => IncludeOpenCode || id != "opencode"), Adapter,
+            new HttpClient(new Handler(this)), detect ?? (id => (IncludeOpenCode || id != "opencode") && (IncludeAntigravity || id != "antigravity")), Adapter,
             candidates ?? (_ => Task.FromResult<IReadOnlyList<string>>([token])), exportDestination, bundledKeyReader);
 
         private HttpResponseMessage Respond(HttpRequestMessage request)

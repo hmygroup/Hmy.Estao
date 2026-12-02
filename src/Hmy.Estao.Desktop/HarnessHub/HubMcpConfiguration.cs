@@ -144,7 +144,12 @@ internal sealed class HubMcpConfiguration
             var server = servers[name] as JsonObject ?? new JsonObject();
             var args = arguments.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray();
             foreach (var key in new[] { "url", "headers", "httpHeaders", "oauth", "args", "command", "disabled", "enabled" }) server.Remove(key);
-            server["type"] = _adapter.Id is "opencode" or "copilot" ? "local" : "stdio";
+            if (_adapter.Id == "antigravity")
+            {
+                // Antigravity names remote endpoints serverUrl and has no transport "type" key.
+                foreach (var key in new[] { "serverUrl", "type" }) server.Remove(key);
+            }
+            else server["type"] = _adapter.Id is "opencode" or "copilot" ? "local" : "stdio";
             if (_adapter.Id == "opencode")
             {
                 server["command"] = new JsonArray(new[] { JsonValue.Create(executable) }.Concat(args).ToArray());

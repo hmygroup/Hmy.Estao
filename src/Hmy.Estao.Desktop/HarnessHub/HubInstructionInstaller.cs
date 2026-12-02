@@ -10,15 +10,17 @@ internal static class HubInstructionInstaller
     private const string StartSuffix = ":start -->";
     private const string EndSuffix = ":end -->";
 
-    public static string Destination(HarnessAdapter adapter) => Path.Combine(adapter.Profile, adapter.Id switch
+    public static string Destination(HarnessAdapter adapter) => adapter.Id switch
     {
-        "codex" => File.Exists(Path.Combine(adapter.Profile, "AGENTS.override.md")) &&
-            new FileInfo(Path.Combine(adapter.Profile, "AGENTS.override.md")).Length > 0 ? "AGENTS.override.md" : "AGENTS.md",
-        "claude" => "CLAUDE.md",
-        "copilot" => "copilot-instructions.md",
-        "opencode" => "AGENTS.md",
+        "codex" => Path.Combine(adapter.Profile, File.Exists(Path.Combine(adapter.Profile, "AGENTS.override.md")) &&
+            new FileInfo(Path.Combine(adapter.Profile, "AGENTS.override.md")).Length > 0 ? "AGENTS.override.md" : "AGENTS.md"),
+        "claude" => Path.Combine(adapter.Profile, "CLAUDE.md"),
+        "copilot" => Path.Combine(adapter.Profile, "copilot-instructions.md"),
+        "opencode" => Path.Combine(adapter.Profile, "AGENTS.md"),
+        // Antigravity's profile is ~/.gemini/config, but its personal rules live in ~/.gemini/GEMINI.md.
+        "antigravity" => Path.Combine(Path.GetDirectoryName(adapter.Profile)!, "GEMINI.md"),
         _ => throw new ArgumentException("Unknown instruction target.")
-    });
+    };
 
     internal static async Task<IReadOnlyCollection<string>> ReadInstalledIdsAsync(string path, CancellationToken ct)
     {

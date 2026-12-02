@@ -920,6 +920,7 @@ internal sealed class ZarpaUsageContent : Panel, IZarpaThemeAware, IZarpaThemeBo
 
     private static void OpenDashboard(string? provider) => OpenUrl(ProviderCatalog.NormalizeId(provider ?? string.Empty) switch
     {
+        "codex" => "https://chatgpt.com/settings/usage",
         "claude" => "https://claude.ai/settings/usage",
         "copilot" => "https://github.com/settings/billing",
         "opencode" => "https://opencode.ai/",
