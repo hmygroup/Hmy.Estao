@@ -24,7 +24,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="App" Executable="Hmy.Estao.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="App" Executable="Hmy.Estao.Desktop.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Estao"
         Description="AI provider usage tracker"
