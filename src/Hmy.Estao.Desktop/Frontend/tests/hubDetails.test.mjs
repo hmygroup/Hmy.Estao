@@ -78,11 +78,13 @@ test('installed skills use the update label without changing the install command
   assert.match(source, /action: "install-skill", skillId: skill.id/);
 });
 
-test('instruction pill shares the category group and install sits beside export', () => {
+test('instruction pill shares the category group and install sits on the left before uninstall without export', () => {
   const details = source.slice(source.indexOf('function SkillDetails('));
   const heading = details.slice(details.indexOf('className="hub-item-categories"'), details.indexOf('<p>{description'));
   assert.match(heading, /hub\.type\.\$\{itemType\(skill\)\}/);
   assert.doesNotMatch(details, /hub-item-type/);
-  assert.match(details, /className="hub-skill-actions">\s*<button[\s\S]*?action: "export-item"[\s\S]*?itemType\(skill\) === "instruction" && <button[\s\S]*?action: "install-instruction"/);
+  const instructionBlock = details.slice(details.indexOf('isInstruction ? <>'), details.indexOf('hub.export_hint'));
+  assert.match(instructionBlock, /<div className="hub-skill-actions">\s*<button type="button" className="primary"[\s\S]*?action: "install-instruction"[\s\S]*?instructionInstalled && <button type="button" className="secondary"[\s\S]*?action: "uninstall-instruction"[\s\S]*?<\/div>\s*<\/>/);
+  assert.doesNotMatch(instructionBlock.slice(0, instructionBlock.indexOf('</> : <>')), /export-item/);
   assert.match(details, /disabled=\{busy \|\| !connected \|\| !skill.installable \|\| !tools.length\}/);
 });

@@ -10,7 +10,6 @@ Estao is a Windows tray-first .NET 10 port of CodexBar's provider-usage concept 
 - Override config path with `HMY_ESTAO_CONFIG`.
 - Explicit config import only; Estao does not silently copy CodexBar config files.
 - Initial providers: Codex, Claude, GitHub Copilot, OpenCode, Z.ai.
-- CLI: `estao usage` and `estao config` commands.
 - GitHub-backed personal configuration installer for Codex, Claude Code, GitHub Copilot CLI, OpenCode, and Google Antigravity.
 - Cookie-based providers use saved manual cookies; cookies are stored locally with Windows DPAPI protection instead of reading Chrome/Edge browser databases.
 - Background target: hidden tray idle under 75 MB private memory, 0% sustained CPU, and adaptive 2-30 minute refreshes.
@@ -31,11 +30,8 @@ Consulta [seguridad, autorización, cobertura y contrato](docs/HarnessInstaller.
 For a direct settings-only launch, use:
 
 ```powershell
-Hmy.Estao.exe --settings
-Hmy.Estao.exe --harness-hub
+Hmy.Estao.Desktop.exe --settings
 ```
-
-`--harness-publish` informa de la retirada de publicación y abre el nuevo Hub.
 
 ## Deferred
 
@@ -46,25 +42,18 @@ Dashboard web scraping, Claude PTY/claude-swap, local cost/history scans, status
 ```powershell
 dotnet build
 dotnet test
-dotnet run --project src\Hmy.Estao.Cli -- usage --format json --pretty
 ```
 
 ## Cookie setup
 
-For providers that require web cookies, save a cookie header once and Estao will reuse it for refreshes:
-
-```powershell
-Get-Clipboard | dotnet run --project src\Hmy.Estao.Cli -- config set-cookie --provider claude --stdin
-dotnet run --project src\Hmy.Estao.Cli -- config clear-cookie --provider claude
-```
+For providers that require web cookies, save a cookie header once from the settings window and Estao will reuse it for refreshes.
 
 The saved cookie is encrypted for the current Windows user with DPAPI. Existing `cookieHeader` values in `config.json` are still read as a legacy fallback.
 
 ## Publish
 
 ```powershell
-dotnet publish src\Hmy.Estao.App -c Release -r win-x64 --self-contained true
-dotnet publish src\Hmy.Estao.Cli -c Release -r win-x64 --self-contained true
+dotnet publish src\Hmy.Estao.Desktop -c Release -r win-x64 --self-contained true
 ```
 
 ## Packaging

@@ -139,13 +139,35 @@ test('skills show a type pill in both list entries and details, like other item 
   assert.equal((html.match(/class="hub-badge">Skill<\/span>/g) ?? []).length, 2);
 });
 
-test('instruction actions omit installation guidance while file exports retain their hint', () => {
+test('instruction actions omit installation guidance and export while file exports retain their hint', () => {
   const tools = [{ id: 'claude', name: 'Claude Code', detected: true, status: '', error: null }];
   const instruction = render('instruction', tools, false, LibraryBrowser);
-  assert.match(instruction, />Install instruction<\/button>/);
+  assert.match(instruction, /class="primary"[^>]*>Install instruction<\/button>/);
+  assert.doesNotMatch(instruction, />Uninstall<\/button>|>Update<\/button>|>Export…<\/button>/);
   assert.doesNotMatch(instruction, /Install in all detected tools|Existing guidance is preserved|Start a new conversation/);
   const file = render('file', tools, false, LibraryBrowser);
+  assert.match(file, />Export…<\/button>/);
   assert.match(file, /class="hub-helper"/);
+});
+
+test('instructions show Install + Uninstall when partially installed and Update + Uninstall when installed in all tools', () => {
+  const tools = [{ id: 'claude', name: 'Claude Code', detected: true }, { id: 'codex', name: 'OpenAI Codex', detected: true }];
+  const partial = { id: 'rules', name: 'Rules', itemType: 'instruction', inLibrary: true, curated: true,
+    installable: true, compatibleTools: ['claude', 'codex'],
+    occurrences: [{ toolId: 'claude', path: 'C:\\profile\\.claude\\CLAUDE.md', shared: false, hash: null }] };
+  const partialHtml = renderToStaticMarkup(React.createElement(LibraryBrowser, {
+    state: { connected: true, tools, skills: [partial] }, busy: false, run: async () => {},
+  }));
+  assert.match(partialHtml, /class="hub-skill-actions"><button type="button" class="primary">Install instruction<\/button><button type="button" class="secondary">Uninstall<\/button><\/div>/);
+
+  const allInstalled = { ...partial, occurrences: [
+    { toolId: 'claude', path: 'C:\\profile\\.claude\\CLAUDE.md', shared: false, hash: null },
+    { toolId: 'codex', path: 'C:\\profile\\.codex\\AGENTS.md', shared: false, hash: null },
+  ] };
+  const allHtml = renderToStaticMarkup(React.createElement(HubSkillBrowser, {
+    state: { connected: true, tools, skills: [allInstalled] }, busy: false, run: async () => {},
+  }));
+  assert.match(allHtml, /class="hub-skill-actions"><button type="button" class="primary">Update<\/button><button type="button" class="secondary">Uninstall<\/button><\/div>/);
 });
 
 test('instructions show per-provider indicators and installed file paths', () => {

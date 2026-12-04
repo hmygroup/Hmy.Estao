@@ -139,10 +139,13 @@ function SkillDetails({ skill, tools, connected, busy, run, language, catalogCat
   const isSkill = itemType(skill) === "skill";
   const isPackage = itemType(skill) === "mcp" || itemType(skill) === "cli";
   const isCli = itemType(skill) === "cli";
+  const isInstruction = itemType(skill) === "instruction";
   const compatible = tools.filter(tool => skill.compatibleTools.includes(tool.id));
   const effectiveTarget = compatible.some(tool => tool.id === target) ? target : "";
   const description = localizedDescription(skill, language);
   const installed = skill.occurrences.some(item => item.path && !item.error && (!effectiveTarget || item.toolId === effectiveTarget));
+  const instructionInstalled = isInstruction && tools.some(tool => skillToolStatus(skill, tool) === "present");
+  const allInstructionToolsInstalled = isInstruction && tools.length > 0 && tools.every(tool => skillToolStatus(skill, tool) === "present");
   const showTarget = isSkill ? skill.inLibrary && skill.installable
     : itemType(skill) === "mcp" && (skill.installable || skill.occurrences.some(item => item.path));
   return <section className="hub-skill-details" aria-label={t("hub.skill_details", skill.name)}>
@@ -190,12 +193,16 @@ function SkillDetails({ skill, tools, connected, busy, run, language, catalogCat
         {installed && <button type="button" className="secondary" disabled={busy || skill.occurrences.some(item => item.error && (!effectiveTarget || item.toolId === effectiveTarget))}
           onClick={async () => { if (await confirmDialog({ title: t("hub.package_uninstall_title", skill.name), message: t("hub.package_uninstall_confirm", skill.name), confirmLabel: t("hub.uninstall_package"), tone: "danger" })) void run({ action: "uninstall-package", skillId: skill.id, ...(!isCli && effectiveTarget ? { harnessId: effectiveTarget } : {}) }); }}>{t("hub.uninstall_package")}</button>}
       </div>
+    </> : isInstruction ? <>
+      <div className="hub-skill-actions">
+        <button type="button" className="primary" disabled={busy || !connected || !skill.installable || !tools.length} onClick={() => void run({ action: "install-instruction", skillId: skill.id })}>{t(allInstructionToolsInstalled ? "hub.update_instruction" : "hub.install_instruction")}</button>
+        {instructionInstalled && <button type="button" className="secondary" disabled={busy} onClick={() => void run({ action: "uninstall-instruction", skillId: skill.id })}>{t("hub.uninstall_instruction")}</button>}
+      </div>
     </> : <>
       <div className="hub-skill-actions">
         <button type="button" className="secondary" disabled={busy || !connected} onClick={() => void run({ action: "export-item", skillId: skill.id })}>{t("hub.export_item")}</button>
-        {itemType(skill) === "instruction" && <button type="button" className="primary" disabled={busy || !connected || !skill.installable || !tools.length} onClick={() => void run({ action: "install-instruction", skillId: skill.id })}>{t("hub.install_instruction")}</button>}
       </div>
-      {itemType(skill) !== "instruction" && <p className="hub-helper">{t("hub.export_hint")}</p>}
+      <p className="hub-helper">{t("hub.export_hint")}</p>
     </>}
     </div>
   </section>;

@@ -954,14 +954,41 @@ public sealed class HarnessHubSessionTests
         using var fixture = new Fixture { IncludeFileItems = true };
         var path = HubInstructionInstaller.Destination(fixture.Adapter("codex"));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, "<!-- estao-instruction:database-instructions:start -->\nLocal content\n<!-- estao-instruction:database-instructions:end -->\n");
+        await File.WriteAllTextAsync(path, "<!-- estao-instruction:database-instructions:start -->\nMalformed local content\n");
         using var session = fixture.Session();
         session.Command(new("check")); await session.CurrentOperation;
         session.Command(new("install-instruction", SkillId: "database-instructions")); await session.CurrentOperation;
         Assert.Equal("failed", Assert.Single(session.State.Results, result => result.Id == "codex").Outcome);
         Assert.Equal(2, session.State.Results.Count(result => result.Outcome == "installed"));
-        Assert.Contains("Local content", await File.ReadAllTextAsync(path));
+        Assert.Contains("Malformed local content", await File.ReadAllTextAsync(path));
         Assert.False(File.Exists(HubInstructionInstaller.Destination(fixture.Adapter("opencode"))));
+    }
+
+    [Fact]
+    public async Task InstructionsUpdateExistingBlocksAndUninstallFromAllTools()
+    {
+        using var fixture = new Fixture { IncludeFileItems = true };
+        var codexPath = HubInstructionInstaller.Destination(fixture.Adapter("codex"));
+        Directory.CreateDirectory(Path.GetDirectoryName(codexPath)!);
+        await File.WriteAllTextAsync(codexPath, "<!-- estao-instruction:database-instructions:start -->\nOld content\n<!-- estao-instruction:database-instructions:end -->\n");
+        using var session = fixture.Session();
+        session.Command(new("check")); await session.CurrentOperation;
+
+        session.Command(new("install-instruction", SkillId: "database-instructions")); await session.CurrentOperation;
+        Assert.Null(session.State.Error);
+        Assert.Equal(3, session.State.Results.Count(result => result.Outcome == "installed"));
+        var codexText = await File.ReadAllTextAsync(codexPath);
+        Assert.DoesNotContain("Old content", codexText);
+        Assert.Contains(fixture.InstructionContent.Trim(), codexText);
+        Assert.Equal(3, Assert.Single(session.State.Skills!, item => item.Id == "database-instructions").Occurrences.Count);
+
+        session.Command(new("uninstall-instruction", SkillId: "database-instructions")); await session.CurrentOperation;
+        Assert.Null(session.State.Error);
+        Assert.Equal(3, session.State.Results.Count(result => result.Outcome == "uninstalled"));
+        Assert.Empty(Assert.Single(session.State.Skills!, item => item.Id == "database-instructions").Occurrences);
+        foreach (var id in new[] { "codex", "claude", "copilot" })
+            Assert.False(File.Exists(HubInstructionInstaller.Destination(fixture.Adapter(id))));
+        Assert.Throws<ArgumentException>(() => session.Command(new("uninstall-instruction", SkillId: "database-instructions")));
     }
 
     [Fact]

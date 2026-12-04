@@ -3,7 +3,6 @@ using Hmy.Estao.Core.Models;
 using Hmy.Estao.Core.Providers;
 using Hmy.Estao.Core.Refresh;
 using Hmy.Estao.Core.Security;
-using Hmy.Estao.App;
 
 namespace Hmy.Estao.Desktop;
 

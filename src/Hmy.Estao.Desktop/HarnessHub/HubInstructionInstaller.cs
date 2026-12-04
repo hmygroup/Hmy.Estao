@@ -22,6 +22,12 @@ internal static class HubInstructionInstaller
         _ => throw new ArgumentException("Unknown instruction target.")
     };
 
+    private static IReadOnlyList<string> Destinations(HarnessAdapter adapter) => adapter.Id switch
+    {
+        "codex" => [Path.Combine(adapter.Profile, "AGENTS.override.md"), Path.Combine(adapter.Profile, "AGENTS.md")],
+        _ => [Destination(adapter)]
+    };
+
     internal static async Task<IReadOnlyCollection<string>> ReadInstalledIdsAsync(string path, CancellationToken ct)
     {
         InstallerPaths.CheckLocal(path);
@@ -78,21 +84,22 @@ internal static class HubInstructionInstaller
         var start = BlockPrefix + id + StartSuffix;
         var end = BlockPrefix + id + EndSuffix;
         var block = start + "\n" + body + "\n" + end;
-        var normalized = existing.Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (normalized.Contains(start, StringComparison.Ordinal) || normalized.Contains(end, StringComparison.Ordinal))
+        string updated;
+        if (existing.Contains(start, StringComparison.Ordinal) || existing.Contains(end, StringComparison.Ordinal))
         {
-            var first = normalized.IndexOf(start, StringComparison.Ordinal);
-            if (first >= 0 && normalized.IndexOf(start, first + start.Length, StringComparison.Ordinal) < 0 &&
-                normalized.IndexOf(end, StringComparison.Ordinal) == first + block.Length - end.Length &&
-                normalized.AsSpan(first).StartsWith(block, StringComparison.Ordinal) &&
-                normalized.IndexOf(end, first + block.Length, StringComparison.Ordinal) < 0) return;
-            // Changed catalog content and local edits both require manual resolution;
-            // never replace a block without an approved previous-content baseline.
-            throw new IOException("An instruction block with this ID already exists with different content. Existing instructions were preserved.")
-                .WithUserMessage("hub.instruction_conflict");
+            if (!TryFindBlock(existing, start, end, out var startIndex, out var endIndex))
+                throw new IOException("An instruction block with this ID is malformed. Existing instructions were preserved.")
+                    .WithUserMessage("hub.instruction_conflict");
+            var existingBlock = existing[startIndex..endIndex];
+            if (existingBlock.Replace("\r\n", "\n", StringComparison.Ordinal) == block) return;
+            updated = existing[..startIndex] + block + existing[endIndex..];
         }
-        var separator = existing.Length == 0 || existing.EndsWith("\n\n", StringComparison.Ordinal) ? "" : existing.EndsWith('\n') ? "\n" : "\n\n";
-        var after = Encoding.UTF8.GetBytes(existing + separator + block + "\n");
+        else
+        {
+            var separator = existing.Length == 0 || existing.EndsWith("\n\n", StringComparison.Ordinal) ? "" : existing.EndsWith('\n') ? "\n" : "\n\n";
+            updated = existing + separator + block + "\n";
+        }
+        var after = Encoding.UTF8.GetBytes(updated);
         if (beforeHash is not null)
         {
             var backup = Path.Combine(dataDirectory, "instruction-backups", Guid.NewGuid().ToString("N"));
@@ -102,5 +109,77 @@ internal static class HubInstructionInstaller
         InstallerPaths.CheckLocal(destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         await HubFileExporter.WriteAsync(destination, after, beforeHash, ct);
+    }
+
+    public static async Task<bool> UninstallAsync(HarnessAdapter adapter, string id, string dataDirectory, CancellationToken ct)
+    {
+        InstallerPaths.Relative(id);
+        if (id.Contains('/')) throw new InvalidDataException("Invalid instruction identity.");
+        // Coordinate with the skill installer's writes and recovery in other Hub windows.
+        var lockDirectory = Path.Combine(dataDirectory, "harness-installer");
+        InstallerPaths.EnsurePrivateDirectory(lockDirectory);
+        using var gate = new FileStream(InstallerPaths.Within(lockDirectory, "installer.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (await new HarnessInstallationService(dataDirectory).GetInstallationStatusAsync(adapter) == HubOperationState.RecoveryRequired)
+            throw new InvalidOperationException("Recover the interrupted installation first.").WithUserMessage("hub.recovery_required");
+
+        var start = BlockPrefix + id + StartSuffix;
+        var end = BlockPrefix + id + EndSuffix;
+        var removed = false;
+        foreach (var path in Destinations(adapter))
+        {
+            ct.ThrowIfCancellationRequested();
+            var beforeHash = InstallerPaths.FileHash(path);
+            if (beforeHash is null) continue;
+            var before = await File.ReadAllBytesAsync(path, ct);
+            if (InstallerPaths.Hash(before) != beforeHash)
+                throw new IOException("Instructions changed while reading.").WithUserMessage("hub.review_changed");
+            var existing = new UTF8Encoding(false, true).GetString(before);
+            if (!existing.Contains(start, StringComparison.Ordinal) && !existing.Contains(end, StringComparison.Ordinal))
+                continue;
+            if (!TryFindBlock(existing, start, end, out var startIndex, out var endIndex))
+                throw new IOException("An instruction block with this ID is malformed. Existing instructions were preserved.")
+                    .WithUserMessage("hub.instruction_conflict");
+            var updated = RemoveBlock(existing, startIndex, endIndex);
+            var backup = Path.Combine(dataDirectory, "instruction-backups", Guid.NewGuid().ToString("N"));
+            InstallerPaths.EnsurePrivateDirectory(backup);
+            await File.WriteAllBytesAsync(Path.Combine(backup, adapter.Id + ".md"), before, ct);
+            InstallerPaths.CheckLocal(path);
+            if (updated.Length == 0)
+            {
+                if (InstallerPaths.FileHash(path) != beforeHash)
+                    throw new IOException("Instructions changed while reading.").WithUserMessage("hub.review_changed");
+                File.Delete(path);
+            }
+            else
+            {
+                await HubFileExporter.WriteAsync(path, Encoding.UTF8.GetBytes(updated), beforeHash, ct);
+            }
+            removed = true;
+        }
+        return removed;
+    }
+
+    private static bool TryFindBlock(string text, string start, string end, out int startIndex, out int endExclusive)
+    {
+        startIndex = text.IndexOf(start, StringComparison.Ordinal);
+        var endIndex = text.IndexOf(end, StringComparison.Ordinal);
+        endExclusive = endIndex + end.Length;
+        return startIndex >= 0 &&
+            endIndex >= startIndex + start.Length &&
+            text.IndexOf(start, startIndex + start.Length, StringComparison.Ordinal) < 0 &&
+            text.IndexOf(end, endExclusive, StringComparison.Ordinal) < 0;
+    }
+
+    private static string RemoveBlock(string text, int startIndex, int endExclusive)
+    {
+        var before = text[..startIndex];
+        var after = text[endExclusive..];
+        var hasBefore = !string.IsNullOrWhiteSpace(before.TrimStart('\uFEFF'));
+        var hasAfter = !string.IsNullOrWhiteSpace(after);
+        if (!hasBefore && !hasAfter) return "";
+        if (!hasBefore) return (before.StartsWith('\uFEFF') ? "\uFEFF" : "") + after.TrimStart('\r', '\n');
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        if (!hasAfter) return before.TrimEnd('\r', '\n') + newline;
+        return before.TrimEnd('\r', '\n') + newline + newline + after.TrimStart('\r', '\n');
     }
 }

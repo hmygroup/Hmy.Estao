@@ -1,7 +1,6 @@
 using System.Net;
 using System.Reflection;
 using System.Text;
-using Hmy.Estao.App;
 
 namespace Hmy.Estao.Desktop.Tests;
 

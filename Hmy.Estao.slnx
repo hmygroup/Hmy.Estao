@@ -1,7 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Hmy.Estao.Desktop/Hmy.Estao.Desktop.csproj" />
-    <Project Path="src/Hmy.Estao.Cli/Hmy.Estao.Cli.csproj" />
     <Project Path="src/Hmy.Estao.Core/Hmy.Estao.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

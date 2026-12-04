@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using Hmy.Estao.App;
-using Hmy.Estao.App.Services;
 using Hmy.Estao.Core.Harnesses.Installer;
 using Hmy.Estao.Core.Security;
 using Hmy.Estao.Core.Models;
@@ -107,6 +105,11 @@ internal sealed class HarnessHubSession : IDisposable
                 if (!State.LibraryLoaded || State.LibraryCommit is not { } instructionCommit || _token is null)
                     throw new InvalidOperationException("Refresh the repository catalog before installing.").WithUserMessage("hub.review_changed");
                 Start("installing", ct => InstallInstructionAsync(instruction, instructionCommit, ct)); break;
+            case "uninstall-instruction":
+                var installedInstruction = State.Skills?.SingleOrDefault(item => item.Id == command.SkillId &&
+                    item.ItemType == "instruction" && item.Occurrences.Any(copy => copy.Path.Length > 0 && copy.Error is null))
+                    ?? throw new ArgumentException("Select an installed instruction.").WithUserMessage("hub.select_instruction");
+                Start("uninstalling", ct => UninstallInstructionAsync(installedInstruction, ct)); break;
             case "uninstall-skill":
                 var installed = State.Skills?.SingleOrDefault(skill => skill.Id == command.SkillId && skill.ItemType == "skill" && skill.Occurrences.Count > 0)
                     ?? throw new ArgumentException("Select an installed skill.").WithUserMessage("hub.select_skill");
@@ -220,6 +223,47 @@ internal sealed class HarnessHubSession : IDisposable
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception exception) { report(new(tool.Id, tool.Name, "failed", 0, 0, 0, 0, SafeError(exception), UserMessage.FromException(exception))); }
+        }
+    }
+
+    private async Task UninstallInstructionAsync(HubSkill item, CancellationToken ct)
+    {
+        _prepared.Clear();
+        Update(s => s with { Review = null, Results = [] });
+        await UpdateToolsAsync(ct);
+        var targets = State.Tools.Where(tool => tool.Detected || item.Occurrences.Any(copy => copy.ToolId == tool.Id && copy.Path.Length > 0)).ToArray();
+        if (targets.Length == 0) throw new InvalidOperationException("No tools are installed.").WithUserMessage("hub.no_tools");
+        var results = new List<HubResult>();
+        try
+        {
+            foreach (var tool in targets)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var adapter = _adapter(tool.Id);
+                    if (await _installer.GetInstallationStatusAsync(adapter) == HubOperationState.RecoveryRequired)
+                        throw new InvalidOperationException("Recover the interrupted installation first.").WithUserMessage("hub.recovery_required");
+                    if (await HubInstructionInstaller.UninstallAsync(adapter, item.Id, _dataDirectory, ct))
+                    {
+                        results.Add(new(tool.Id, tool.Name, "uninstalled", 0, 0, 0, 0));
+                        Update(s => s with { Results = results.ToArray() });
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception exception)
+                {
+                    results.Add(new(tool.Id, tool.Name, "failed", 0, 0, 0, 0, SafeError(exception), UserMessage.FromException(exception)));
+                    Update(s => s with { Results = results.ToArray() });
+                }
+            }
+            if (results.All(result => result.Outcome != "failed"))
+                Update(s => s with { ProgressMessage = new("hub.instruction_uninstall_complete", item.Name) });
+        }
+        finally
+        {
+            await UpdateToolInventoryAsync(CancellationToken.None);
+            Update(s => s with { Skills = MergeInventory() });
         }
     }
 

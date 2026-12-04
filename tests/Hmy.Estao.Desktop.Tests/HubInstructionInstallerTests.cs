@@ -33,7 +33,7 @@ public sealed class HubInstructionInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task AppendsWithoutReplacingExistingInstructionsAndKeepsExactBackup()
+    public async Task AppendsUpdatesInPlaceAndKeepsExactBackups()
     {
         var adapter = Adapter("claude");
         var destination = HubInstructionInstaller.Destination(adapter);
@@ -49,8 +49,56 @@ public sealed class HubInstructionInstallerTests : IDisposable
         await HubInstructionInstaller.InstallAsync(adapter, "global-instructions", Content(), data, default);
         Assert.Equal(once, await File.ReadAllBytesAsync(destination));
         Assert.Single(Directory.GetFiles(Path.Combine(data, "instruction-backups"), "*.md", SearchOption.AllDirectories));
+
+        await HubInstructionInstaller.InstallAsync(adapter, "global-instructions", Content("Changed guidance"), data, default);
+        var updatedText = await File.ReadAllTextAsync(destination);
+        Assert.StartsWith(Encoding.UTF8.GetString(original), updatedText);
+        Assert.Contains("Changed guidance", updatedText);
+        Assert.DoesNotContain("Check out files before editing.", updatedText);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(data, "instruction-backups"), "*.md", SearchOption.AllDirectories).Length);
+
+        await File.WriteAllTextAsync(destination, "<!-- estao-instruction:global-instructions:start -->\nMalformed without end\n");
         await Assert.ThrowsAsync<IOException>(() => HubInstructionInstaller.InstallAsync(adapter, "global-instructions", Content("Changed guidance"), data, default));
-        Assert.Equal(once, await File.ReadAllBytesAsync(destination));
+    }
+
+    [Fact]
+    public async Task UninstallRemovesBlockPreservingOtherContentAndDeletesEmptyFiles()
+    {
+        var data = Path.Combine(_directory, "data");
+        var claude = Adapter("claude");
+        var claudePath = HubInstructionInstaller.Destination(claude);
+        Directory.CreateDirectory(claude.Profile);
+        var original = "# Personal rules\r\nKeep these rules.\r\n";
+        await File.WriteAllTextAsync(claudePath, original);
+        await HubInstructionInstaller.InstallAsync(claude, "first", Content("First guidance"), data, default);
+        await HubInstructionInstaller.InstallAsync(claude, "second", Content("Second guidance"), data, default);
+
+        Assert.True(await HubInstructionInstaller.UninstallAsync(claude, "first", data, default));
+        var afterFirst = await File.ReadAllTextAsync(claudePath);
+        Assert.StartsWith(original, afterFirst);
+        Assert.DoesNotContain("First guidance", afterFirst);
+        Assert.Contains("Second guidance", afterFirst);
+
+        Assert.True(await HubInstructionInstaller.UninstallAsync(claude, "second", data, default));
+        Assert.Equal(original, await File.ReadAllTextAsync(claudePath));
+        Assert.False(await HubInstructionInstaller.UninstallAsync(claude, "second", data, default));
+
+        var copilot = Adapter("copilot");
+        var copilotPath = HubInstructionInstaller.Destination(copilot);
+        await HubInstructionInstaller.InstallAsync(copilot, "only-block", Content("Only guidance"), data, default);
+        Assert.True(File.Exists(copilotPath));
+        Assert.True(await HubInstructionInstaller.UninstallAsync(copilot, "only-block", data, default));
+        Assert.False(File.Exists(copilotPath));
+
+        var codex = Adapter("codex");
+        var codexBase = Path.Combine(codex.Profile, "AGENTS.md");
+        var codexOverride = Path.Combine(codex.Profile, "AGENTS.override.md");
+        await HubInstructionInstaller.InstallAsync(codex, "shared-id", Content("Base guidance"), data, default);
+        await File.WriteAllTextAsync(codexOverride, "Override rules\n");
+        await HubInstructionInstaller.InstallAsync(codex, "shared-id", Content("Override guidance"), data, default);
+        Assert.True(await HubInstructionInstaller.UninstallAsync(codex, "shared-id", data, default));
+        Assert.False(File.Exists(codexBase));
+        Assert.Equal("Override rules\n", await File.ReadAllTextAsync(codexOverride));
     }
 
     [Fact]
